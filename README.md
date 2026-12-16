@@ -5,6 +5,22 @@ Backend that builds night observation schedules for a consortium of observatorie
 > Work in progress. Run instructions, data generation, demo users and the done/not-done list are added as the
 > corresponding parts land.
 
+## Run
+
+```bash
+docker compose up --build
+```
+
+| URL | What |
+|---|---|
+| http://localhost:4200 | Web UI (nginx); also proxies `/api`, `/health`, `/openapi`, `/swagger` to the API |
+| http://localhost:4200/swagger | Swagger UI |
+| http://localhost:8080 | API directly (bound to 127.0.0.1) |
+| `localhost:5433` | PostgreSQL (bound to 127.0.0.1; 5433 avoids clashing with a local PostgreSQL) |
+
+The API applies migrations on startup. Defaults are local-development values; copy `.env.example` to `.env` to change
+them (the DB password only takes effect on a fresh volume: `docker compose down -v`).
+
 ## Configuration
 
 Set through environment variables (no secrets in `appsettings*.json`):
@@ -39,3 +55,7 @@ Interpretations of the spec where it is silent or ambiguous.
 5. **All domain times are UTC with whole-minute precision.** The domain rejects anything else; callers (API,
    import) normalize input before it reaches the domain.
 6. **Time-critical start bounds are inclusive:** `EarliestStart ≤ Start ≤ LatestStart` (as written in I3).
+7. **Migrations on startup assume a single API instance.** With `Database__MigrateOnStartup=true` the API migrates
+   before it starts serving; docker compose runs exactly one API container. Several replicas starting at once would
+   rely on EF Core's migration lock, which is not verified here — with more than one instance, migrate with one of them
+   (or a separate step) and leave the flag off on the rest.

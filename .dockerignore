@@ -1,0 +1,17 @@
+# Context for src/NightPlanner.Api/Dockerfile (repository root). The web image has its own context.
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+.git/
+.github/
+.agent/
+.claude/
+.vscode/
+.idea/
+.env
+tests/
+src/NightPlanner.Web/
+docs/
+*.md
