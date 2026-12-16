@@ -30,7 +30,8 @@ internal sealed class ObservationBlockConfiguration : IEntityTypeConfiguration<O
             t.HasCheckConstraint("ck_observation_blocks_duration",
                 $"duration_minutes BETWEEN {ObservationBlock.MinDurationMinutes} AND {ObservationBlock.MaxDurationMinutes}");
             t.HasCheckConstraint("ck_observation_blocks_max_cloud_cover", "max_cloud_cover_percent BETWEEN 0 AND 100");
-            t.HasCheckConstraint("ck_observation_blocks_max_seeing", "max_seeing_arcsec > 0");
+            // PostgreSQL sorts NaN above every number (and above Infinity): the upper bound rejects both, matching the domain.
+            t.HasCheckConstraint("ck_observation_blocks_max_seeing", "max_seeing_arcsec > 0 AND max_seeing_arcsec < 'Infinity'");
             t.HasCheckConstraint("ck_observation_blocks_failure_count",
                 $"failure_count BETWEEN 0 AND {ObservationBlock.MaxFailures}");
             t.HasCheckConstraint("ck_observation_blocks_time_constraint",

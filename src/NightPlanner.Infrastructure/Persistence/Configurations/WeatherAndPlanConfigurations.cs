@@ -15,9 +15,11 @@ internal sealed class ForecastIntervalConfiguration : IEntityTypeConfiguration<F
         {
             // Epoch arithmetic, not date_trunc: independent of the session time zone.
             t.HasCheckConstraint("ck_forecast_intervals_whole_hour", "extract(epoch FROM hour_start)::bigint % 3600 = 0");
+            // "< 'Infinity'" also rejects NaN (sorted above every number in PostgreSQL), matching the domain guards.
             t.HasCheckConstraint("ck_forecast_intervals_values",
-                "cloud_cover_percent BETWEEN 0 AND 100 AND seeing_arcsec >= 0 " +
-                "AND humidity_percent BETWEEN 0 AND 100 AND wind_speed_mps >= 0");
+                "cloud_cover_percent BETWEEN 0 AND 100 AND humidity_percent BETWEEN 0 AND 100 " +
+                "AND seeing_arcsec >= 0 AND seeing_arcsec < 'Infinity' " +
+                "AND wind_speed_mps >= 0 AND wind_speed_mps < 'Infinity'");
         });
         builder.Property(f => f.Id).UseIdentityByDefaultColumn();
         builder.Ignore(f => f.Interval);

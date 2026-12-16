@@ -62,6 +62,8 @@ public sealed class ObservationBlockTests
     [InlineData(30, 50, 0.0)]
     [InlineData(30, 50, -1.0)]
     [InlineData(30, 50, double.PositiveInfinity)]
+    [InlineData(30, 50, double.NaN)]
+    [InlineData(30, double.NaN, 1.0)]
     public void Ctor_InvalidParameters_Throw(int duration, double maxCloud, double maxSeeing) =>
         Assert.Throws<DomainException>(() =>
             new ObservationBlock(1, 1, duration, ["imaging"], maxCloud, maxSeeing, null, Utc(2026, 3, 1, 0, 0)));

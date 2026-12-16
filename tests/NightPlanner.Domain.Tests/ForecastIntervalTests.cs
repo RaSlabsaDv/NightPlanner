@@ -28,6 +28,11 @@ public sealed class ForecastIntervalTests
     [InlineData(10, 1, 101, 5)]
     [InlineData(10, 1, 50, -1)]
     [InlineData(double.NaN, 1, 50, 5)]
+    [InlineData(10, double.NaN, 50, 5)]
+    [InlineData(10, double.PositiveInfinity, 50, 5)]
+    [InlineData(10, 1, double.NaN, 5)]
+    [InlineData(10, 1, 50, double.NaN)]
+    [InlineData(10, 1, 50, double.PositiveInfinity)]
     public void Ctor_OutOfRangeValues_Throw(double cloud, double seeing, double humidity, double wind) =>
         Assert.Throws<DomainException>(() => new ForecastInterval(1, At("23:00"), cloud, seeing, humidity, wind));
 

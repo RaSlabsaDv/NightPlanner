@@ -214,7 +214,7 @@ namespace NightPlanner.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_observation_blocks_max_cloud_cover", "max_cloud_cover_percent BETWEEN 0 AND 100");
 
-                            t.HasCheckConstraint("ck_observation_blocks_max_seeing", "max_seeing_arcsec > 0");
+                            t.HasCheckConstraint("ck_observation_blocks_max_seeing", "max_seeing_arcsec > 0 AND max_seeing_arcsec < 'Infinity'");
 
                             t.HasCheckConstraint("ck_observation_blocks_state_enum", "state IN ('Pending', 'Scheduled', 'InProgress', 'Completed', 'Withdrawn', 'Cancelled', 'Abandoned', 'Missed')");
 
@@ -693,7 +693,7 @@ namespace NightPlanner.Infrastructure.Persistence.Migrations
 
                     b.ToTable("forecast_intervals", null, t =>
                         {
-                            t.HasCheckConstraint("ck_forecast_intervals_values", "cloud_cover_percent BETWEEN 0 AND 100 AND seeing_arcsec >= 0 AND humidity_percent BETWEEN 0 AND 100 AND wind_speed_mps >= 0");
+                            t.HasCheckConstraint("ck_forecast_intervals_values", "cloud_cover_percent BETWEEN 0 AND 100 AND humidity_percent BETWEEN 0 AND 100 AND seeing_arcsec >= 0 AND seeing_arcsec < 'Infinity' AND wind_speed_mps >= 0 AND wind_speed_mps < 'Infinity'");
 
                             t.HasCheckConstraint("ck_forecast_intervals_whole_hour", "extract(epoch FROM hour_start)::bigint % 3600 = 0");
                         });
