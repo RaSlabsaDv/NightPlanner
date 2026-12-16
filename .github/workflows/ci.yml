@@ -118,7 +118,7 @@ jobs:
         run: npm run build -- --configuration production
 
   docker:
-    name: Docker images
+    name: Docker compose smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -126,3 +126,24 @@ jobs:
 
       - name: Build compose images
         run: docker compose build
+
+      - name: Start stack
+        # --wait: postgres must be healthy, api and web running (they have no container healthchecks).
+        run: docker compose up -d --wait --wait-timeout 120
+
+      - name: Ready through nginx
+        # The API may still be migrating when its container is "running": retry until the DB check passes.
+        run: >-
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors
+          http://127.0.0.1:4200/health/ready
+
+      - name: Web app through nginx
+        run: curl --fail --silent --show-error http://127.0.0.1:4200/ | grep -q '<app-root>'
+
+      - name: Dump container logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
