@@ -180,6 +180,8 @@ docker compose up                                   # API + Postgres + frontend
 dotnet build
 dotnet test --project tests/NightPlanner.Scheduling.Tests   # fast unit tests (Microsoft.Testing.Platform, xUnit v3)
 dotnet test                                                 # all tests (Docker required for Testcontainers)
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/NightPlanner.Infrastructure --output-dir Persistence/Migrations
 dotnet run -c Release --project tests/NightPlanner.Benchmarks
 dotnet run --project src/NightPlanner.Api -- seed --scale small --seed 42
 ```
@@ -192,3 +194,23 @@ dotnet run --project src/NightPlanner.Api -- seed --scale small --seed 42
 - New rule or strategy = new file + registration. If an existing rule must change, stop and explain why first.
 - After implementing an algorithm, immediately update ALGORITHMS.md (complexity + measurements) and add the spec-example tests.
 - Changes stay uncommitted unless the developer said otherwise.
+
+## 15. Bug hunt after every step/phase
+
+Before reporting a step as done, review the step's own diff and actively look for bugs in the places they usually hide. Every bug found gets a regression test first, then the fix.
+
+Checklist (check what applies to the diff):
+- **Intervals and time:** half-open boundaries (touching ≠ overlapping), nights across UTC midnight, night date vs `Start` date, minute truncation, `DateTimeKind`/UTC, hours without forecast treated as unusable.
+- **Off-by-one and limits:** quota exactly at the limit (I9), 3rd failure → Abandoned, `⌊K/3⌋` missed instances, `min(2×WaitingNights, 30)`, negative WaitingNights, inclusive vs exclusive ranges (`EarliestStart ≤ Start ≤ LatestStart`, series `[S+iP−T, S+iP+T]`), pagination edges, `limit` handling.
+- **Quota and state consistency:** every transition that must reserve/release/consume does so exactly once; no path leaves Reserved out of sync with Scheduled/InProgress OBs; cascade releases each OB once.
+- **SQL and EF:** CHECKs that evaluate to NULL pass silently; constraint/index name collisions (EF keeps one silently); read the generated migration SQL; N+1, missing `AsNoTracking`, client-side evaluation, accidental full-table loads, missing indexes for new queries.
+- **Concurrency and transactions:** operation fully inside one transaction; row locks in ascending Id order; optimistic concurrency conflicts surfaced (not swallowed); idempotent retry with the same key returns the same result; behavior after restart.
+- **Determinism:** every sort has a full tie-break; no reliance on `Dictionary`/`HashSet` order, `DateTime.UtcNow`, unseeded `Random`, or thread completion order.
+- **Async:** `CancellationToken` passed all the way down; no sync-over-async; no fire-and-forget tasks; no `async void`.
+- **Rules:** no rule logic duplicated outside its `IPlacementRule`; correct rule subset for ToO; unscheduled reason = first empty step in the fixed order.
+- **Math and algorithms:** `acos` clamp, division by zero → `null` in reports, overflow in `long` sums, recursion depth, accidental O(n²) in hot paths.
+- **API and security:** correct status code + `code` in ProblemDetails; PI resource check (foreign program → 403); request size limits; no secrets or personal data in logs.
+
+Then do a quick mutation check on the step's key logic: temporarily break one line (flip a comparison, drop a release), confirm a test fails, restore it.
+
+In the step report, list under **"Bug hunt"** what was checked, what was found and fixed (with the test that now covers it), and anything suspicious left open.
