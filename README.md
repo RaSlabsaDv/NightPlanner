@@ -5,6 +5,8 @@ Backend that builds night observation schedules for a consortium of observatorie
 > Work in progress. Run instructions, data generation, demo users and the done/not-done list are added as the
 > corresponding parts land.
 
+Design and decisions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Run
 
 ```bash
