@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace NightPlanner.Api.Hosting;
 
 internal static class ConfigurationExtensions
@@ -12,5 +14,20 @@ internal static class ConfigurationExtensions
             ? throw new InvalidOperationException(
                 $"Connection string '{ConnectionStringName}' is not configured. Set the ConnectionStrings__{ConnectionStringName} environment variable.")
             : value;
+    }
+
+    /// <summary>
+    /// Boolean switch. Missing or empty (e.g. <c>Database__MigrateOnStartup=</c>) means false; any other value must be
+    /// <c>true</c>/<c>false</c> (case-insensitive), otherwise startup fails instead of guessing.
+    /// </summary>
+    public static bool GetFlag(this IConfiguration configuration, string key)
+    {
+        var value = configuration[key];
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        return bool.TryParse(value.Trim(), out var flag)
+            ? flag
+            : throw new InvalidOperationException(
+                string.Create(CultureInfo.InvariantCulture, $"Configuration '{key}' must be 'true' or 'false', was '{value}'."));
     }
 }

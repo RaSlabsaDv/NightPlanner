@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +48,33 @@ public sealed class HostTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Ready_DatabaseNeverResponds_Returns503WithinCheckTimeout()
+    {
+        // Black hole: the OS completes the TCP handshake into the backlog, nothing ever answers. Npgsql's own
+        // timeout (60 s) is far above the 3 s check timeout, so only the health-check timeout can end the probe.
+        var blackHole = new TcpListener(IPAddress.Loopback, 0);
+        blackHole.Start();
+        try
+        {
+            var port = ((IPEndPoint)blackHole.LocalEndpoint).Port;
+            await using var factory = ApiFactory.WithDatabase(
+                $"Host=127.0.0.1;Port={port};Database=none;Username=none;Password=none;Timeout=60;Pooling=false");
+            var client = factory.CreateClient();
+
+            var started = Stopwatch.GetTimestamp();
+            var response = await client.GetAsync("/health/ready", Ct);
+            var elapsed = Stopwatch.GetElapsedTime(started);
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.InRange(elapsed, TimeSpan.FromSeconds(2.9), TimeSpan.FromSeconds(15));
+        }
+        finally
+        {
+            blackHole.Stop();
+        }
+    }
+
+    [Fact]
     public async Task OpenApi_Development_ReturnsValidDocumentWithEndpoints()
     {
         await using var factory = ApiFactory.WithDatabase(ApiFactory.UnreachableConnectionString);
@@ -74,7 +103,10 @@ public sealed class HostTests(PostgresFixture postgres)
 
     [Theory]
     [InlineData(null, HttpStatusCode.NotFound)]
+    [InlineData("", HttpStatusCode.NotFound)]
+    [InlineData("false", HttpStatusCode.NotFound)]
     [InlineData("true", HttpStatusCode.OK)]
+    [InlineData("TRUE", HttpStatusCode.OK)]
     public async Task OpenApi_Production_ServedOnlyWhenEnabled(string? enabled, HttpStatusCode expected)
     {
         var settings = new Dictionary<string, string?> { ["ConnectionStrings:Default"] = ApiFactory.UnreachableConnectionString };
@@ -110,6 +142,30 @@ public sealed class HostTests(PostgresFixture postgres)
 
         await using var db = PostgresFixture.CreateContext(connectionString);
         Assert.Empty(await db.Database.GetAppliedMigrationsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task MigrateOnStartup_EmptyValue_TreatedAsNotSet()
+    {
+        var connectionString = await postgres.CreateEmptyDatabaseAsync(Ct);
+        await using var factory = ApiFactory.WithDatabase(connectionString, ("Database:MigrateOnStartup", ""));
+
+        _ = factory.Server;
+
+        await using var db = PostgresFixture.CreateContext(connectionString);
+        Assert.Empty(await db.Database.GetAppliedMigrationsAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("Database:MigrateOnStartup")]
+    [InlineData("OpenApi:Enabled")] // evaluated even in Development, where it would not change anything
+    public async Task Flag_NonEmptyInvalidValue_HostFailsToStart(string key)
+    {
+        await using var factory = ApiFactory.WithDatabase(ApiFactory.UnreachableConnectionString, (key, "yes"));
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.Server);
+
+        Assert.Contains(Flatten(ex), e => e is InvalidOperationException && e.Message.Contains(key));
     }
 
     [Fact]
