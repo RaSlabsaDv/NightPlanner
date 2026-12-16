@@ -27,6 +27,18 @@ public abstract class DatabaseTest(PostgresFixture postgres) : IAsyncLifetime
 
     protected NightPlannerDbContext NewContext() => PostgresFixture.CreateContext(_connectionString);
 
+    /// <summary>
+    /// Executes SQL verbatim through Npgsql — no EF, no placeholder formatting (EF's raw-SQL APIs treat "{…}" as
+    /// parameters, which breaks literals such as the empty array '{}').
+    /// </summary>
+    protected async Task<int> ExecuteSqlAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync(Ct);
+        await using var command = new NpgsqlCommand(sql, connection);
+        return await command.ExecuteNonQueryAsync(Ct);
+    }
+
     /// <summary>Minimal valid graph: site, night across midnight, telescope, compatible instrument, program, target, Pending OB.</summary>
     protected async Task<Seed> SeedAsync(string suffix = "1")
     {
