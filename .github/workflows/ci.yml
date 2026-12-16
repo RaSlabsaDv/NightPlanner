@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# One run per branch/PR ref: a newer push cancels the run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  build-and-unit:
+    name: Build + unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore NightPlanner.slnx
+
+      - name: Build (Release, warnings as errors)
+        run: dotnet build NightPlanner.slnx -c Release --no-restore -p:TreatWarningsAsErrors=true
+
+      - name: Domain tests
+        run: >-
+          dotnet test --project tests/NightPlanner.Domain.Tests -c Release --no-build
+          --results-directory TestResults/Domain --report-xunit-trx --report-xunit-trx-filename domain.trx
+
+      - name: Scheduling tests
+        run: >-
+          dotnet test --project tests/NightPlanner.Scheduling.Tests -c Release --no-build
+          --results-directory TestResults/Scheduling --report-xunit-trx --report-xunit-trx-filename scheduling.trx
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-unit
+          path: TestResults/
+          if-no-files-found: error
+
+  integration:
+    name: Integration tests (Testcontainers)
+    needs: build-and-unit
+    runs-on: ubuntu-latest # Docker is available on GitHub-hosted Ubuntu runners
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build (Release)
+        run: dotnet build tests/NightPlanner.IntegrationTests -c Release -p:TreatWarningsAsErrors=true
+
+      - name: Integration tests
+        run: >-
+          dotnet test --project tests/NightPlanner.IntegrationTests -c Release --no-build
+          --results-directory TestResults/Integration --report-xunit-trx --report-xunit-trx-filename integration.trx
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-integration
+          path: TestResults/
+          if-no-files-found: error
+
+  web:
+    name: Web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: src/NightPlanner.Web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/NightPlanner.Web/package-lock.json
+
+      - run: npm ci
+
+      - name: Production build
+        run: npm run build -- --configuration production
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build compose images
+        run: docker compose build
