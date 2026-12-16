@@ -5,6 +5,18 @@ Backend that builds night observation schedules for a consortium of observatorie
 > Work in progress. Run instructions, data generation, demo users and the done/not-done list are added as the
 > corresponding parts land.
 
+## Configuration
+
+Set through environment variables (no secrets in `appsettings*.json`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ConnectionStrings__Default` | — (required) | PostgreSQL connection string; the API refuses to start without it. |
+| `Database__MigrateOnStartup` | `false` | Apply pending EF migrations before the host starts; a failed migration stops the host. |
+| `OpenApi__Enabled` | `false` | Serve `/openapi/v1.json` and Swagger UI at `/swagger` outside Development (always on in Development). |
+
+Health: `GET /health/live` (process only) and `GET /health/ready` (database reachable, otherwise 503).
+
 ## Tests
 
 ```bash
