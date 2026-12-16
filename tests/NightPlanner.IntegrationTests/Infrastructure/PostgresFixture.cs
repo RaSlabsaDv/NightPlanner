@@ -56,6 +56,14 @@ public sealed class PostgresFixture : IAsyncLifetime
         return ConnectionStringFor(name);
     }
 
+    /// <summary>Creates an empty database (no schema) and returns its connection string.</summary>
+    public async Task<string> CreateEmptyDatabaseAsync(CancellationToken cancellationToken)
+    {
+        var name = $"empty_{Interlocked.Increment(ref _counter)}";
+        await ExecuteAdminAsync($"CREATE DATABASE {name}", cancellationToken);
+        return ConnectionStringFor(name);
+    }
+
     public static NightPlannerDbContext CreateContext(string connectionString)
     {
         var builder = new DbContextOptionsBuilder<NightPlannerDbContext>();
