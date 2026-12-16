@@ -1,0 +1,14 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- Test projects only (Benchmarks opts out via IsTestProject=false). -->
+  <PropertyGroup Condition="'$(IsTestProject)' != 'false'">
+    <!-- Exit code 8 = "zero tests ran". Some test projects are still empty on day 1
+         (Scheduling from day 4, Integration from step 4); remove once all have tests. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsTestProject)' != 'false'">
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

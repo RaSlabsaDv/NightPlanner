@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\NightPlanner.Scheduling\NightPlanner.Scheduling.csproj" />
+  </ItemGroup>
+</Project>

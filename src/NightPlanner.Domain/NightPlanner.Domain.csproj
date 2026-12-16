@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- Quota mutators are internal: only OB transitions may change them; tests exercise them directly. -->
+    <InternalsVisibleTo Include="NightPlanner.Domain.Tests" />
+  </ItemGroup>
+
+</Project>

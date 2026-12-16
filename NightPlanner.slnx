@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NightPlanner.Api/NightPlanner.Api.csproj" />
+    <Project Path="src/NightPlanner.Domain/NightPlanner.Domain.csproj" />
+    <Project Path="src/NightPlanner.Infrastructure/NightPlanner.Infrastructure.csproj" />
+    <Project Path="src/NightPlanner.Scheduling/NightPlanner.Scheduling.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NightPlanner.Benchmarks/NightPlanner.Benchmarks.csproj" />
+    <Project Path="tests/NightPlanner.Domain.Tests/NightPlanner.Domain.Tests.csproj" />
+    <Project Path="tests/NightPlanner.IntegrationTests/NightPlanner.IntegrationTests.csproj" />
+    <Project Path="tests/NightPlanner.Scheduling.Tests/NightPlanner.Scheduling.Tests.csproj" />
+  </Folder>
+</Solution>
