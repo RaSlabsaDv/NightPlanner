@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Exit code 8 = "zero tests ran". This project has no tests until day 4 (rules I1–I11);
+         remove this line then, so an accidentally empty run fails CI like it does for the other projects. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
   </PropertyGroup>
 
   <ItemGroup>
