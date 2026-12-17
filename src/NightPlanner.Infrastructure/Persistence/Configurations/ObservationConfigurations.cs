@@ -46,8 +46,11 @@ internal sealed class ObservationBlockConfiguration : IEntityTypeConfiguration<O
             // IS NOT DISTINCT FROM: a NULL reason must count as "not Cascade", not as unknown (CHECK passes on NULL).
             t.HasCheckConstraint("ck_observation_blocks_cancelled_by",
                 "(cancellation_reason IS NOT DISTINCT FROM 'Cascade') = (cancelled_by_ob_id IS NOT NULL)");
+            // Mirrors the domain: a cascade root is another OB, never the cancelled OB itself.
+            t.HasCheckConstraint("ck_observation_blocks_cancelled_by_other", "cancelled_by_ob_id <> id");
         });
         builder.Property(o => o.Id).UseIdentityByDefaultColumn();
+        builder.HasFiniteTimes(Table, "submitted_at", "completed_at", "earliest_start", "latest_start");
 
         builder.Ignore(o => o.RequiredCapabilities);
         builder.Property<string[]>("_requiredCapabilities").HasColumnName("required_capabilities").IsRequired();

@@ -204,6 +204,8 @@ namespace NightPlanner.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_observation_blocks_cancelled_by", "(cancellation_reason IS NOT DISTINCT FROM 'Cascade') = (cancelled_by_ob_id IS NOT NULL)");
 
+                            t.HasCheckConstraint("ck_observation_blocks_cancelled_by_other", "cancelled_by_ob_id <> id");
+
                             t.HasCheckConstraint("ck_observation_blocks_completed_at", "(state = 'Completed') = (completed_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_observation_blocks_duration", "duration_minutes BETWEEN 5 AND 480");
@@ -219,6 +221,8 @@ namespace NightPlanner.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_observation_blocks_state_enum", "state IN ('Pending', 'Scheduled', 'InProgress', 'Completed', 'Withdrawn', 'Cancelled', 'Abandoned', 'Missed')");
 
                             t.HasCheckConstraint("ck_observation_blocks_time_constraint", "(earliest_start IS NULL) = (latest_start IS NULL) AND (earliest_start IS NULL OR latest_start >= earliest_start)");
+
+                            t.HasCheckConstraint("ck_observation_blocks_times_finite", "isfinite(submitted_at) AND isfinite(completed_at) AND isfinite(earliest_start) AND isfinite(latest_start)");
                         });
                 });
 
@@ -279,6 +283,8 @@ namespace NightPlanner.Infrastructure.Persistence.Migrations
                     b.ToTable("assignments", null, t =>
                         {
                             t.HasCheckConstraint("ck_assignments_end_at_after_start_at", "end_at > start_at");
+
+                            t.HasCheckConstraint("ck_assignments_times_finite", "isfinite(start_at) AND isfinite(end_at)");
                         });
                 });
 
@@ -515,6 +521,8 @@ namespace NightPlanner.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_nights_end_at_after_start_at", "end_at > start_at");
 
                             t.HasCheckConstraint("ck_nights_max_24h", "end_at - start_at <= interval '24 hours'");
+
+                            t.HasCheckConstraint("ck_nights_times_finite", "isfinite(night_date) AND isfinite(start_at) AND isfinite(end_at)");
                         });
                 });
 
@@ -648,6 +656,8 @@ namespace NightPlanner.Infrastructure.Persistence.Migrations
                     b.ToTable("visibility_windows", null, t =>
                         {
                             t.HasCheckConstraint("ck_visibility_windows_end_at_after_start_at", "end_at > start_at");
+
+                            t.HasCheckConstraint("ck_visibility_windows_times_finite", "isfinite(start_at) AND isfinite(end_at)");
                         });
                 });
 
@@ -693,6 +703,8 @@ namespace NightPlanner.Infrastructure.Persistence.Migrations
 
                     b.ToTable("forecast_intervals", null, t =>
                         {
+                            t.HasCheckConstraint("ck_forecast_intervals_times_finite", "isfinite(hour_start)");
+
                             t.HasCheckConstraint("ck_forecast_intervals_values", "cloud_cover_percent BETWEEN 0 AND 100 AND humidity_percent BETWEEN 0 AND 100 AND seeing_arcsec >= 0 AND seeing_arcsec < 'Infinity' AND wind_speed_mps >= 0 AND wind_speed_mps < 'Infinity'");
 
                             t.HasCheckConstraint("ck_forecast_intervals_whole_hour", "extract(epoch FROM hour_start)::bigint % 3600 = 0");

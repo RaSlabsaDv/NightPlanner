@@ -22,6 +22,7 @@ internal sealed class NightConfiguration : IEntityTypeConfiguration<Night>
             t.HasCheckConstraint("ck_nights_max_24h", "end_at - start_at <= interval '24 hours'"));
         builder.Property(n => n.Id).UseIdentityByDefaultColumn();
         builder.HasInterval(n => n.Interval, "nights");
+        builder.HasFiniteTimes("nights", "night_date", "start_at", "end_at");
         builder.HasOne<Site>().WithMany().HasForeignKey(n => n.SiteId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(n => new { n.SiteId, n.NightDate }).IsUnique();
         // Target of the composite FK from instrument_installations (keeps the denormalized night_date consistent).

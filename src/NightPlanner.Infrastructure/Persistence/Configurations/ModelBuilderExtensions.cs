@@ -24,6 +24,18 @@ internal static class ModelBuilderExtensions
         return builder;
     }
 
+    /// <summary>
+    /// Rejects ±infinity in timestamp/date columns. PostgreSQL accepts them; Npgsql maps them to DateTime/DateOnly
+    /// MinValue/MaxValue, sentinels the domain rejects as real instants. NULL passes (isfinite(NULL) is NULL).
+    /// </summary>
+    public static EntityTypeBuilder<T> HasFiniteTimes<T>(this EntityTypeBuilder<T> builder, string table, params string[] columns)
+        where T : class
+    {
+        var condition = string.Join(" AND ", columns.Select(c => $"isfinite({c})"));
+        builder.ToTable(t => t.HasCheckConstraint($"ck_{table}_times_finite", condition));
+        return builder;
+    }
+
     /// <summary>Stores an enum as text and restricts the column to the enum's names.</summary>
     public static EntityTypeBuilder<T> HasEnumCheck<T, TEnum>(this EntityTypeBuilder<T> builder, string table, string column)
         where T : class

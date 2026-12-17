@@ -42,6 +42,7 @@ internal sealed class VisibilityWindowConfiguration : IEntityTypeConfiguration<V
         builder.ToTable("visibility_windows");
         builder.Property(w => w.Id).UseIdentityByDefaultColumn();
         builder.HasInterval(w => w.Interval, "visibility_windows");
+        builder.HasFiniteTimes("visibility_windows", "start_at", "end_at");
         builder.HasOne<Target>().WithMany().HasForeignKey(w => w.TargetId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Night>().WithMany().HasForeignKey(w => w.NightId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(w => new { w.NightId, w.TargetId });

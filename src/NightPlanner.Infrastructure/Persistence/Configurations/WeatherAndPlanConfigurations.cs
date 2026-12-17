@@ -22,6 +22,7 @@ internal sealed class ForecastIntervalConfiguration : IEntityTypeConfiguration<F
                 "AND wind_speed_mps >= 0 AND wind_speed_mps < 'Infinity'");
         });
         builder.Property(f => f.Id).UseIdentityByDefaultColumn();
+        builder.HasFiniteTimes("forecast_intervals", "hour_start");
         builder.Ignore(f => f.Interval);
         builder.Ignore(f => f.IsSiteClosed);
         builder.HasOne<Site>().WithMany().HasForeignKey(f => f.SiteId).OnDelete(DeleteBehavior.Restrict);
@@ -63,6 +64,7 @@ internal sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignm
         builder.ToTable("assignments");
         builder.Property(a => a.Id).UseIdentityByDefaultColumn();
         builder.HasInterval(a => a.Interval, "assignments");
+        builder.HasFiniteTimes("assignments", "start_at", "end_at");
         builder.HasOne<ObservationBlock>().WithMany().HasForeignKey(a => a.ObId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Telescope>().WithMany().HasForeignKey(a => a.TelescopeId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Instrument>().WithMany().HasForeignKey(a => a.InstrumentId).OnDelete(DeleteBehavior.Restrict);

@@ -124,6 +124,8 @@ public sealed class SchemaConstraintTests(PostgresFixture postgres) : DatabaseTe
     [InlineData("state = 'Cancelled', cancellation_reason = 'Cascade'", "ck_observation_blocks_cancelled_by")]
     [InlineData("state = 'Cancelled', cancellation_reason = 'SeriesFailed', cancelled_by_ob_id = id", "ck_observation_blocks_cancelled_by")]
     [InlineData("cancelled_by_ob_id = id", "ck_observation_blocks_cancelled_by")]
+    // The domain rejects an OB cancelled by itself; the database must too.
+    [InlineData("state = 'Cancelled', cancellation_reason = 'Cascade', cancelled_by_ob_id = id", "ck_observation_blocks_cancelled_by_other")]
     [InlineData("last_unschedule_reason = 'Unknown'", "ck_observation_blocks_last_unschedule_reason_enum")]
     [InlineData("state = 'Cancelled', cancellation_reason = 'Unknown'", "ck_observation_blocks_cancellation_reason_enum")]
     public async Task ObservationBlock_InvalidRow_ViolatesCheck(string set, string constraint)
@@ -135,7 +137,6 @@ public sealed class SchemaConstraintTests(PostgresFixture postgres) : DatabaseTe
 
     [Theory]
     [InlineData("state = 'Cancelled', cancellation_reason = 'SeriesFailed'")]
-    [InlineData("state = 'Cancelled', cancellation_reason = 'Cascade', cancelled_by_ob_id = id")]
     [InlineData("state = 'Abandoned', failure_count = 3")]
     [InlineData("state = 'Completed', completed_at = '2026-03-15T00:00Z'")]
     [InlineData("earliest_start = '2026-03-15T00:00Z', latest_start = '2026-03-15T00:00Z'")]
@@ -146,6 +147,16 @@ public sealed class SchemaConstraintTests(PostgresFixture postgres) : DatabaseTe
         var seed = await SeedAsync();
 
         Assert.Equal(1, await SqlAsync($"UPDATE observation_blocks SET {set} WHERE id = {seed.Ob.Id}"));
+    }
+
+    [Fact]
+    public async Task ObservationBlock_CancelledByAnotherOb_IsAccepted()
+    {
+        var seed = await SeedAsync();
+        var root = await AddObAsync(seed.Program.Id, seed.Target.Id);
+
+        Assert.Equal(1, await SqlAsync(
+            $"UPDATE observation_blocks SET state = 'Cancelled', cancellation_reason = 'Cascade', cancelled_by_ob_id = {root} WHERE id = {seed.Ob.Id}"));
     }
 
     [Theory]
@@ -252,6 +263,33 @@ public sealed class SchemaConstraintTests(PostgresFixture postgres) : DatabaseTe
 
         await AssertViolatesAsync(index, () => SqlAsync(sqlTemplate.Replace("{site}", Id(seed.Site.Id))));
     }
+
+    /// <summary>
+    /// PostgreSQL timestamps and dates accept ±infinity; Npgsql maps them to DateTime/DateOnly Min/MaxValue, sentinels
+    /// the domain rejects, so the database must reject them too.
+    /// </summary>
+    [Theory]
+    [InlineData("UPDATE nights SET night_date = 'infinity' WHERE id = {night}", "ck_nights_times_finite")]
+    // An infinite night bound already breaks the 24-hour limit, which is checked first (constraints run in name order).
+    [InlineData("UPDATE nights SET start_at = '-infinity' WHERE id = {night}", "ck_nights_max_24h")]
+    [InlineData("INSERT INTO visibility_windows (target_id, night_id, start_at, end_at) " +
+        "VALUES ({target}, {night}, '-infinity', '2027-01-05T00:00Z')", "ck_visibility_windows_times_finite")]
+    [InlineData("INSERT INTO visibility_windows (target_id, night_id, start_at, end_at) " +
+        "VALUES ({target}, {night}, '2027-01-05T00:00Z', 'infinity')", "ck_visibility_windows_times_finite")]
+    [InlineData("UPDATE observation_blocks SET submitted_at = 'infinity' WHERE id = {ob}", "ck_observation_blocks_times_finite")]
+    [InlineData("UPDATE observation_blocks SET earliest_start = '-infinity', latest_start = '2027-01-05T00:00Z' WHERE id = {ob}",
+        "ck_observation_blocks_times_finite")]
+    [InlineData("UPDATE observation_blocks SET earliest_start = '2027-01-05T00:00Z', latest_start = 'infinity' WHERE id = {ob}",
+        "ck_observation_blocks_times_finite")]
+    [InlineData("UPDATE observation_blocks SET state = 'Completed', completed_at = 'infinity' WHERE id = {ob}",
+        "ck_observation_blocks_times_finite")]
+    [InlineData("INSERT INTO forecast_intervals (site_id, hour_start, cloud_cover_percent, seeing_arcsec, humidity_percent, wind_speed_mps) " +
+        "VALUES ({site}, 'infinity', 10, 1, 50, 5)", "ck_forecast_intervals_times_finite")]
+    [InlineData("WITH p AS (INSERT INTO night_plans (night_id, status) VALUES ({night}, 'Draft') RETURNING id) " +
+        "INSERT INTO assignments (plan_id, ob_id, telescope_id, instrument_id, start_at, end_at) " +
+        "SELECT id, {ob}, {telescope}, {instrument}, '-infinity', '2027-01-05T00:00Z' FROM p", "ck_assignments_times_finite")]
+    public async Task Timestamp_Infinite_ViolatesCheck(string sqlTemplate, string constraint) =>
+        await Constraint_InvalidRow_ViolatesCheck(sqlTemplate, constraint);
 
     [Fact]
     public async Task Dependency_NegativeLag_ViolatesCheck()
