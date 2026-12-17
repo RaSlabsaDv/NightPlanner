@@ -65,6 +65,28 @@ public sealed class DatabaseSeederTests(PostgresFixture fixture) : DatabaseTest(
     }
 
     [Fact]
+    public async Task Seed_Reset_AlsoClearsTablesTheGeneratorDoesNotWrite()
+    {
+        await SeedAsync(Small42);
+        var data = GeneratedData.Get(SeedScale.Small);
+        await using (var db = NewContext())
+        {
+            var plan = new NightPlanner.Domain.Planning.NightPlan(data.Nights[0].Id);
+            plan.AddAssignment(data.ObservationBlocks[0].Id, data.Telescopes[0].Id, data.Instruments[0].Id,
+                NightPlanner.Domain.Common.TimeInterval.FromStart(data.Nights[0].Interval.Start, 30));
+            db.Add(plan);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await SeedAsync(Small42, reset: true);
+
+        await using var check = NewContext();
+        Assert.False(await check.NightPlans.AnyAsync(Ct));
+        Assert.False(await check.Assignments.AnyAsync(Ct));
+        Assert.Equal(CanonicalDump.Hash(data), CanonicalDump.Hash(await LoadAsync(data.Manifest)));
+    }
+
+    [Fact]
     public async Task SeedIfEmpty_NonEmptyDatabase_SkipsWithoutError()
     {
         await SeedAsync(Small42);
@@ -74,6 +96,35 @@ public sealed class DatabaseSeederTests(PostgresFixture fixture) : DatabaseTest(
 
         Assert.Null(result);
         Assert.Equal(CanonicalDump.Hash(GeneratedData.Get(SeedScale.Small)), CanonicalDump.Hash(await LoadAsync(GeneratedData.Get(SeedScale.Small).Manifest)));
+    }
+
+    [Fact]
+    public async Task SeedIfEmpty_TwoConcurrentSeeders_ExactlyOneSeedsAndDataIsIntact()
+    {
+        await using var first = NewContext();
+        await using var second = NewContext();
+
+        var results = await Task.WhenAll(
+            new DatabaseSeeder(first, NullLogger<DatabaseSeeder>.Instance).SeedIfEmptyAsync(Small42, Ct),
+            new DatabaseSeeder(second, NullLogger<DatabaseSeeder>.Instance).SeedIfEmptyAsync(Small42 with { Seed = 7 }, Ct));
+
+        var winner = Assert.Single(results, r => r is not null)!;
+        var expected = GeneratedData.Get(SeedScale.Small, winner.Parameters.Seed);
+        Assert.Equal(CanonicalDump.Hash(expected), CanonicalDump.Hash(await LoadAsync(expected.Manifest)));
+    }
+
+    [Fact]
+    public async Task Seed_TwoConcurrentSeeders_TheLoserIsRefused()
+    {
+        await using var first = NewContext();
+        await using var second = NewContext();
+
+        var outcomes = await Task.WhenAll(
+            Record.ExceptionAsync(() => new DatabaseSeeder(first, NullLogger<DatabaseSeeder>.Instance).SeedAsync(Small42, reset: false, Ct)).AsTask(),
+            Record.ExceptionAsync(() => new DatabaseSeeder(second, NullLogger<DatabaseSeeder>.Instance).SeedAsync(Small42, reset: false, Ct)).AsTask());
+
+        Assert.Single(outcomes, o => o is null);
+        Assert.IsType<DatabaseNotEmptyException>(Assert.Single(outcomes, o => o is not null));
     }
 
     [Fact]
@@ -98,6 +149,24 @@ public sealed class DatabaseSeederTests(PostgresFixture fixture) : DatabaseTest(
 
         Assert.NotEmpty(before);
         Assert.Equal(before, await ForeignKeysAsync());
+    }
+
+    [Fact]
+    public async Task Seed_EveryForeignKeyOfTheEfModel_ExistsAfterSeeding()
+    {
+        await SeedAsync(Small42, reset: true);
+
+        await using var db = NewContext();
+        var model = db.Model.GetEntityTypes()
+            .SelectMany(e => e.GetForeignKeys())
+            .Select(fk => $"{fk.DeclaringEntityType.GetTableName()}.{fk.GetConstraintName()}")
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        var database = (await ForeignKeysAsync()).Select(fk => fk[..fk.IndexOf(':', StringComparison.Ordinal)]).ToList();
+
+        Assert.NotEmpty(model);
+        Assert.Equal(model, database);
     }
 
     [Fact]

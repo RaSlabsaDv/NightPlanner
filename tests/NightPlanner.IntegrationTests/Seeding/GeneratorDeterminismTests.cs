@@ -1,3 +1,4 @@
+using System.Globalization;
 using NightPlanner.Infrastructure.Seeding;
 using NightPlanner.Infrastructure.Seeding.Generation;
 
@@ -45,6 +46,30 @@ public sealed class GeneratorDeterminismTests
     [InlineData(SeedScale.Medium, "d86c0839e5f628674c38bec29051fcc1217b3e3076d843c525d9f1e938f226d1")]
     public void Generate_Seed42_Day2ProjectionIsUnchanged(SeedScale scale, string expectedHash) =>
         Assert.Equal(expectedHash, CanonicalDump.Hash(GeneratedData.Get(scale), CanonicalDump.Day2Projection));
+
+    [Fact]
+    public void Generate_UnderAnotherCurrentCulture_GivesIdenticalData()
+    {
+        // The app runs with InvariantGlobalization, but the generator must not depend on that build setting:
+        // a culture with a comma decimal separator and a Unicode minus sign must not change anything.
+        var odd = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        odd.NumberFormat.NumberDecimalSeparator = ",";
+        odd.NumberFormat.NegativeSign = "\u2212";
+        odd.DateTimeFormat.DateSeparator = ".";
+        var parameters = GeneratedData.Parameters(SeedScale.Small);
+        var expected = CanonicalDump.Hash(DataGenerator.Generate(parameters));
+        var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = odd;
+            Assert.Equal(expected, CanonicalDump.Hash(DataGenerator.Generate(parameters)));
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
+        }
+    }
 
     [Fact]
     public void Day2Projection_CoversEveryCurrentColumn()
