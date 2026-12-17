@@ -86,8 +86,9 @@ Interpretations of the spec where it is silent or ambiguous.
 3. **WaitingNights** (§2.2) = whole days between the UTC date of submission and the night date, never negative.
 4. **"An instrument is installed on at most one telescope per night" across sites** means per night date: an
    instrument can have at most one installation per `NightDate`, regardless of site.
-5. **All domain times are UTC with whole-minute precision.** The domain rejects anything else; callers (API,
-   import) normalize input before it reaches the domain.
+5. **All domain times are UTC with whole-minute precision.** The domain rejects anything else, including the
+   `DateTime`/`DateOnly` `MinValue`/`MaxValue` sentinels (Npgsql stores them as ±infinity, which the database
+   rejects); callers (API, import) normalize input before it reaches the domain.
 6. **Time-critical start bounds are inclusive:** `EarliestStart ≤ Start ≤ LatestStart` (as written in I3).
 7. **Migrations on startup assume a single API instance.** With `Database__MigrateOnStartup=true` the API migrates
    before it starts serving; docker compose runs exactly one API container. Several replicas starting at once would

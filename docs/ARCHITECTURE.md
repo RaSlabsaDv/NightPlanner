@@ -8,7 +8,8 @@
 ```
 src/
   NightPlanner.Domain          entities, value types, OB lifecycle, quota, Score/Value. No package references.
-  NightPlanner.Scheduling      placement rules I1–I14 and planning algorithms (from day 4). References Domain only.
+  NightPlanner.Scheduling      placement rules I1–I14 and planning algorithms (from day 4; today only the
+                               spec's UnscheduledReason with its fixed wire names). References Domain only.
   NightPlanner.Infrastructure  EF Core + Npgsql: DbContext, configurations, migrations, startup migrator,
                                deterministic test-data generator and its bulk writer.
   NightPlanner.Api             ASP.NET Core Minimal API host: endpoints, health, OpenAPI, configuration.
@@ -34,7 +35,8 @@ The direction is enforced by project references: `Domain` has no package or proj
 references only `Domain`, and nothing below `Api` references ASP.NET Core. Any exception needs an ADR first
 (`docs/adr/`). Build-wide settings live in `Directory.Build.props` (net10.0, nullable, warnings as errors,
 deterministic) and package versions in `Directory.Packages.props` (central package management with transitive
-pinning). The SDK is pinned in `global.json` (10.0.405, `rollForward: latestPatch`).
+pinning). The SDK is pinned in `global.json` (10.0.405, `rollForward: latestPatch`) and the API image builds with
+the same `sdk:10.0.405` tag; a test fails if the two drift apart.
 
 ## 2. Module responsibilities
 
@@ -123,7 +125,8 @@ or EF where the domain allows the row) and asserts the exact constraint name.
 | OB duration 5–480, cloud 0–100, seeing > 0 and finite | `ck_observation_blocks_duration`, `_max_cloud_cover`, `_max_seeing` |
 | `EarliestStart ≤ LatestStart`, both or neither | `ck_observation_blocks_time_constraint` |
 | Completed ⇔ `CompletedAt`; Abandoned ⇔ 3 failures; failures 0–3 | `_completed_at`, `_abandoned`, `_failure_count` |
-| Cancelled ⇔ reason; reason = Cascade ⇔ root OB | `_cancellation_reason`, `_cancelled_by` |
+| Cancelled ⇔ reason; reason = Cascade ⇔ root OB; the root is another OB | `_cancellation_reason`, `_cancelled_by`, `_cancelled_by_other` |
+| Times are real instants (no `MinValue`/`MaxValue` sentinels, which Npgsql stores as ±infinity) | `ck_<table>_times_finite` on nights, visibility windows, OBs, forecasts, assignments |
 | Quota non-negative, `Used + Reserved ≤ Allocated` | `ck_programs_minutes_non_negative`, `ck_programs_quota` |
 | Forecast on a whole hour, values in range and finite | `ck_forecast_intervals_whole_hour`, `ck_forecast_intervals_values` |
 | Dependency not on itself, lag ≥ 0, same program | `ck_dependencies_not_self`, `ck_dependencies_lag`, composite FKs `(predecessor_id, program_id)` / `(successor_id, program_id)` → `observation_blocks(id, program_id)` |
@@ -131,7 +134,9 @@ or EF where the domain allows the row) and asserts the exact constraint name.
 
 Two lessons are encoded in these checks. A `CHECK` that evaluates to `NULL` passes, so nullable comparisons use
 `IS NOT DISTINCT FROM` or explicit `IS NULL` terms. PostgreSQL sorts `NaN` above every number, so "≥ 0" alone
-accepts `NaN`/`Infinity`; open-ended double ranges also have `< 'Infinity'`.
+accepts `NaN`/`Infinity`; open-ended double ranges also have `< 'Infinity'`. Timestamps and dates accept ±infinity,
+which Npgsql maps to `DateTime`/`DateOnly` `MinValue`/`MaxValue`: sentinels, not instants, so the domain rejects them
+and the database checks `isfinite`.
 
 **Integrity that only the database can give:**
 - `ux_night_plans_one_published_per_night`: partial unique index on `night_plans(night_id) WHERE status = 'Published'`.
@@ -153,7 +158,9 @@ PostgreSQL's system column `xmin`; no extra column. A concurrent update of the s
 `DbUpdateConcurrencyException` (tested). How that becomes a 409 is part of the transactions design (§6).
 
 **Tests.** One PostgreSQL 17 container per test run; the schema is migrated once into a template database and every
-test gets its own database cloned from it. A test checks that the model has no changes without a migration.
+test gets its own database cloned from it. Connection pooling is off for these per-test databases: pooled idle
+connections per database would exhaust `max_connections` once the suite has a few hundred tests. A test checks that
+the model has no changes without a migration.
 
 ## 5. Hosting and configuration
 
@@ -162,6 +169,10 @@ it with `FakeTimeProvider`), `AddInfrastructure` (DbContext, connection string r
 configuration), built-in OpenAPI, readiness checks. Endpoints are grouped per feature: one static
 `XxxEndpoints` class per feature with one `MapGroup`. The only feature today is the placeholder
 `ServiceInfoEndpoints` (`GET /api/info`: name, version, server time from `TimeProvider`).
+
+**JSON.** Enums are serialized as strings (one global `JsonStringEnumConverter`, member names unchanged, so
+`Pending`, `InProgress`, `Published`, `A`… match the spec). Where the spec fixes a different spelling, the enum carries
+explicit wire names (`UnscheduledReason` → `NOT_VISIBLE`, …, via `JsonStringEnumMemberName`); a test pins them.
 
 **Configuration.** Only environment variables carry deployment settings; `appsettings*.json` contain no secrets.
 
@@ -220,8 +231,16 @@ ids (and, for unplaceable OBs, the expected unscheduled reason) and tests check 
 read from the EF model (`EntityTableMap`), so new columns need no writer change; identity sequences are moved past the
 explicit ids afterwards. Foreign keys of the written tables are dropped for the copy and re-created under the same
 names, which validates every row in one set-based pass: per-row FK checks made the 216k-row `visibility_windows`
-copy take 8.3 s instead of about 1 s. A dangling reference still fails the seed, and the transaction rolls back
-everything (tested). A table lock serializes concurrent seeders; a non-empty database is refused unless `--reset`.
+copy take 8.3 s instead of about 1 s. The definitions come from `pg_get_constraintdef`, read before anything is
+dropped; tests check that afterwards the database has exactly the EF model's foreign keys and that a dangling reference
+fails the seed with everything rolled back. A table lock serializes concurrent seeders (tested: exactly one wins); a
+non-empty database is refused unless `--reset`.
+
+Dropping FKs is acceptable only because seeding replaces the whole dataset while nothing else writes. The streaming
+import (M14, day 14) runs on a live system, where dropping constraints would let concurrent writes skip validation and
+take exclusive locks on hot tables. Planned approach there: COPY into an unconstrained staging table, then one
+set-based `INSERT … SELECT` into the real table (constraints checked by the statement, in bulk), with conflicts found
+by queries over the staging table first.
 
 **Measured** (medium, seed 42, `seed` CLI in Release, AMD Ryzen 5 5500H, PostgreSQL 17 in Docker, 3 runs with
 `--reset`): generation 0.44–0.45 s, write 1.74–1.76 s, total 2.19–2.21 s, for 215,818 visibility windows, 20,000 OBs,
@@ -247,7 +266,7 @@ the write took 11.4 s.
 |---|---|---|---|
 | D1 | **Minimal API** with one static `XxxEndpoints` class and `MapGroup` per feature | MVC controllers | Less ceremony for thin endpoints; feature grouping without base classes; typed results feed OpenAPI directly. |
 | D2 | **`long` ids** (identity, `GENERATED BY DEFAULT`) for every entity | GUIDs (some spec response examples show string ids) | Matches the spec's numeric ids (`obId: 4182`); compact indexes; explicit ids possible for deterministic seeding. Recorded in README → Assumptions. |
-| D3 | **xUnit v3 on Microsoft.Testing.Platform** (`global.json` → `test.runner`) | xUnit v2 + VSTest | xUnit v3 runs only on MTP under the .NET 10 SDK's `dotnet test`; built-in TRX/JUnit reports, no adapter packages. Empty runs fail (exit 8) except in the still-empty Scheduling.Tests. |
+| D3 | **xUnit v3 on Microsoft.Testing.Platform** (`global.json` → `test.runner`) | xUnit v2 + VSTest | xUnit v3 runs only on MTP under the .NET 10 SDK's `dotnet test`; built-in TRX/JUnit reports, no adapter packages. An empty test run fails (exit 8) in every test project. |
 | D4 | **Quota coupled to OB transitions:** transitions take the owning `ScienceProgram`; quota methods are internal | An application service calls OB and program separately | State and quota cannot drift apart, and the invariant is unit-testable in the domain. Cost: cross-aggregate method parameter. |
 | D5 | **`CancellationReason` (Cascade / SeriesFailed) + `CancelledByObId`**, with DB checks Cancelled ⇔ reason and Cascade ⇔ root | Nullable root only; add series failure on day 12 | The cause of every cancellation is explicit (audit in M10); day 12 adds a method, not a schema change. |
 | D6 | **Readiness probe with its own Npgsql timeouts** (3 s, no pooling) via the DbContext | `AddDbContextCheck` + registration timeout; a global `Timeout` in the app connection string | The registration timeout relies on cancellation, which Npgsql ignores during connect (in the test the probe ran until Npgsql's own 60 s connect timeout). A global timeout would also cap waiting for pooled connections under load. |
