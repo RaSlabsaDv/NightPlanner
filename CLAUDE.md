@@ -132,10 +132,11 @@ Rules:
 
 - Thin endpoints: validate request shape → call handler/service → map response. **No business logic in endpoints or EF configuration.**
 - `async/await` end-to-end with `CancellationToken` on every async method. `.Result`, `.Wait()`, `GetAwaiter().GetResult()` are forbidden.
-- Errors only as ProblemDetails (RFC 9457) with a machine-readable `code`: `validation_failed`, `dependency_cycle`, `plan_conflict` (+`violations`), `quota_exceeded`, `not_found`, `forbidden`, `idempotency_conflict`, `no_feasible_slot`, `concurrency_conflict`. Add new codes to this list.
+- Errors only as ProblemDetails (RFC 9457) with a machine-readable `code`: `validation_failed`, `dependency_cycle`, `plan_conflict` (+`violations`), `quota_exceeded`, `not_found`, `forbidden`, `idempotency_conflict`, `no_feasible_slot`, `concurrency_conflict`, `database_not_empty`. Add new codes to this list.
 - Never swallow exceptions; the global handler logs them with the correlation ID.
 - Correlation ID per request: response header + log scope.
 - Structured logs (`{ObId}`, `{PlanId}`, `{ElapsedMs}`); no secrets or excess personal data.
+- JSON enums are strings. Where the spec fixes the wire format, match it exactly (e.g. unscheduled reasons `NOT_VISIBLE`, `TIME_CONSTRAINT`, … and rule codes `I1`…`I14`) via explicit names, not the default converter's casing.
 - Large lists are always paginated.
 - Authorization is two-level: role (PI / Planner / Operator / Analyst) + resource (PI only touches own programs → 403).
 - Request size limits enabled; streaming import has its own limit.

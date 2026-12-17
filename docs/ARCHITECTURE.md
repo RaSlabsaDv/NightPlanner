@@ -9,7 +9,8 @@
 src/
   NightPlanner.Domain          entities, value types, OB lifecycle, quota, Score/Value. No package references.
   NightPlanner.Scheduling      placement rules I1–I14 and planning algorithms (from day 4). References Domain only.
-  NightPlanner.Infrastructure  EF Core + Npgsql: DbContext, configurations, migrations, startup migrator.
+  NightPlanner.Infrastructure  EF Core + Npgsql: DbContext, configurations, migrations, startup migrator,
+                               deterministic test-data generator and its bulk writer.
   NightPlanner.Api             ASP.NET Core Minimal API host: endpoints, health, OpenAPI, configuration.
   NightPlanner.Web             Angular app (demo UI), served by nginx; talks to the API over HTTP only.
 tests/
@@ -191,7 +192,43 @@ test with a TCP listener that never answers checks 503 within the bound.
   integration tests on Testcontainers; web production build; compose smoke test: up, readiness and web root
   through nginx, logs on failure, always down.
 
-## 6. Planned (TODO)
+## 6. Test data generator (M1)
+
+**Where.** `Infrastructure/Seeding`. `Generation/DataGenerator` is pure: it builds domain objects through their
+constructors and transitions (so every invariant applies — e.g. `UsedMinutes` comes from real
+`Schedule → Start → Complete` runs), with explicit ids, and returns them with a `SeedManifest`. `SeedWriter` persists;
+`DatabaseSeeder` wraps both in one transaction. Entry points: the `seed` CLI command, `Seed__OnStartup`, and the
+Development-only `POST /api/dev/seed` (small).
+
+**Determinism.** Same `(scale, seed, start)` → identical data, ids included, on any machine:
+- Own PRNG (SplitMix64 + xoshiro256**, cross-checked against an independent reference implementation), because
+  `System.Random`'s seeded sequence is not guaranteed across .NET versions.
+- One stream per entity type and, for per-entity data, per entity: `(seed, name, index)`, names hashed with FNV-1a.
+  Extra draws in one stream never shift another.
+- No clock (the semester start is a parameter with a fixed default), no transcendental functions (their last bit may
+  differ between CPUs), integer minutes and tenths, stable ordering everywhere.
+- A golden hash of the day-2 columns for seed 42 (both scales) fails if later days change existing data.
+
+**Extensibility.** Attributes that later milestones store are generated now and kept latent: target coordinates
+(M11) already drive the visibility windows; telescope ports (M13) already bound the installations. New kinds of
+rows (M12 series, M15 maintenance and Moon data) use new streams and are appended after existing ids.
+
+**Hard cases** are constructed, never picked from random data, so every seed has them; the manifest lists them with
+ids (and, for unplaceable OBs, the expected unscheduled reason) and tests check each property on the data itself.
+
+**Bulk write.** Binary `COPY` for every table, with columns, store types, complex properties and value converters
+read from the EF model (`EntityTableMap`), so new columns need no writer change; identity sequences are moved past the
+explicit ids afterwards. Foreign keys of the written tables are dropped for the copy and re-created under the same
+names, which validates every row in one set-based pass: per-row FK checks made the 216k-row `visibility_windows`
+copy take 8.3 s instead of about 1 s. A dangling reference still fails the seed, and the transaction rolls back
+everything (tested). A table lock serializes concurrent seeders; a non-empty database is refused unless `--reset`.
+
+**Measured** (medium, seed 42, `seed` CLI in Release, AMD Ryzen 5 5500H, PostgreSQL 17 in Docker, 3 runs with
+`--reset`): generation 0.44–0.45 s, write 1.74–1.76 s, total 2.19–2.21 s, for 215,818 visibility windows, 20,000 OBs,
+2,974 forecast hours and 1,655 dependencies. Small: 0.35 s. Before re-creating FKs instead of checking them per row,
+the write took 11.4 s.
+
+## 7. Planned (TODO)
 
 - **Transactions (day 5):** one explicit transaction per command (publish, manual edit, ToO, withdrawal, weather,
   rollback, import), opened by the command handler around load → rules → domain transitions → save.
@@ -204,7 +241,7 @@ test with a TCP listener that never answers checks 503 within the bound.
 - **Authentication and authorization (day 2):** demo users per role; role policies plus a resource check (a PI may
   touch only their own programs → 403).
 
-## 7. Decisions
+## 8. Decisions
 
 | # | Decision | Alternatives considered | Why |
 |---|---|---|---|
@@ -217,3 +254,5 @@ test with a TCP listener that never answers checks 503 within the bound.
 | D7 | **Exact `WeightedMinutes` (`long`)** instead of a floating Value | `decimal`; `double` | Exact and deterministic sums and comparisons, fast in hot loops; divide by 60 only for output. |
 | D8 | **Migrate on startup behind a flag** | Separate migration step (EF bundle / init container) | Simplest for `docker compose up`; single API instance assumed (README → Assumptions). |
 | D9 | **Database constraints mirror domain guards** (§4) | Trust the domain only | Spec requires DB-level integrity; protects against raw SQL, bulk import (`COPY`) and future code paths. |
+| D10 | **Own seeded PRNG with named streams** for the generator | `System.Random(seed)`; one global stream | Reproducible across runtimes and machines; adding data on later days does not shift existing data. |
+| D11 | **COPY with columns from EF metadata; FKs dropped and re-created around the copy** | EF `SaveChanges`; hand-written column lists; per-row FK checks; `session_replication_role = replica` | `SaveChanges` is far too slow for 240k rows; metadata keeps the writer in step with the model; re-created FKs validate everything set-based (8.3 s → 0.05 s for windows) without disabling integrity, and need no superuser. |
