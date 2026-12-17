@@ -21,6 +21,8 @@ public abstract class DatabaseTest(PostgresFixture postgres) : IAsyncLifetime
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    protected PostgresFixture Postgres => postgres;
+
     public async ValueTask InitializeAsync() => _connectionString = await postgres.CreateDatabaseAsync(Ct);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

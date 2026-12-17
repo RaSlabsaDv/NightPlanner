@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using NightPlanner.Infrastructure.Persistence;
+using NightPlanner.Infrastructure.Seeding;
 
 namespace NightPlanner.Infrastructure;
 
@@ -14,6 +15,7 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(connectionString);
         services.AddDbContext<NightPlannerDbContext>((sp, options) =>
             NightPlannerDbContext.Configure(options, connectionString(sp)));
+        services.AddScoped<DatabaseSeeder>();
         return services;
     }
 }
