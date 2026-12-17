@@ -1,5 +1,6 @@
 # Build context: repository root (needs global.json, Directory.*.props and the referenced projects).
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# The SDK tag equals global.json's sdk.version (rollForward: latestPatch); bump both together (a test checks it).
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 
 # Restore first, from project files only, so the layer is cached until a dependency changes.
