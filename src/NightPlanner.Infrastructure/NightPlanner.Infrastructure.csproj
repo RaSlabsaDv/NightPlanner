@@ -10,6 +10,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="NightPlanner.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\NightPlanner.Scheduling\NightPlanner.Scheduling.csproj" />
   </ItemGroup>
 
