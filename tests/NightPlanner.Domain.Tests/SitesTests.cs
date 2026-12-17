@@ -46,6 +46,20 @@ public sealed class SitesTests
         Assert.Throws<DomainException>(() =>
             new Night(1, new DateOnly(2026, 3, 14), new TimeInterval(At("22:00"), At("22:00").AddHours(25))));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Night_SentinelNightDate_Throws(bool max) =>
+        Assert.Throws<DomainException>(() => new Night(1, max ? DateOnly.MaxValue : DateOnly.MinValue, Iv("22:00", "06:00")));
+
+    [Fact]
+    public void Night_ThousandsOfYearsLong_Throws()
+    {
+        var start = At("22:00");
+
+        Assert.ThrowsAny<DomainException>(() => new Night(1, new DateOnly(2026, 3, 14), new TimeInterval(start, start.AddYears(5000))));
+    }
+
     [Fact]
     public void Telescope_NegativeChangeOver_Throws() =>
         Assert.Throws<DomainException>(() => new Telescope(1, "T1", -1));

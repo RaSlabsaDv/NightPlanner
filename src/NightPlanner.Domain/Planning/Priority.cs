@@ -27,7 +27,7 @@ public static class Priority
 
     public static int Score(ProgramCategory category, int waitingNights, bool isTimeCritical) =>
         CategoryWeight(category)
-        + Math.Min(2 * Math.Max(0, waitingNights), MaxWaitingBonus)
+        + (int)Math.Min(2L * Math.Max(0, waitingNights), MaxWaitingBonus) // long: 2 × int.MaxValue must not wrap
         + (isTimeCritical ? TimeCriticalBonus : 0);
 
     public static long WeightedMinutes(int score, int durationMinutes) => (long)score * durationMinutes;

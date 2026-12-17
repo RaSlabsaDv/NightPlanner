@@ -8,8 +8,17 @@ internal static class Guard
             throw new DomainException($"{name} must be UTC.");
         if (value.Ticks % TimeSpan.TicksPerMinute != 0)
             throw new DomainException($"{name} must have minute precision.");
+        // Npgsql stores DateTime.MinValue as -infinity (MaxValue already fails the minute check): not a real instant.
+        if (value == DateTime.MinValue)
+            throw new DomainException($"{name} must be a real instant, not DateTime.MinValue.");
         return value;
     }
+
+    /// <summary>DateOnly.MinValue/MaxValue are stored as ∓infinity by Npgsql: not real dates.</summary>
+    public static DateOnly RealDate(DateOnly value, string name) =>
+        value == DateOnly.MinValue || value == DateOnly.MaxValue
+            ? throw new DomainException($"{name} must be a real date, not DateOnly.MinValue/MaxValue.")
+            : value;
 
     public static int Positive(int value, string name) =>
         value > 0 ? value : throw new DomainException($"{name} must be positive, was {value}.");

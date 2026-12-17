@@ -23,7 +23,7 @@ public sealed class Night
             throw new DomainException($"Night {nightDate} lasts {interval.DurationMinutes} min, more than 24 h.");
         Id = id;
         SiteId = siteId;
-        NightDate = nightDate;
+        NightDate = Guard.RealDate(nightDate, nameof(nightDate));
         Interval = interval;
     }
 }

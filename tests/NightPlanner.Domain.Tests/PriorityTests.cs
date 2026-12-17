@@ -23,6 +23,10 @@ public sealed class PriorityTests
         Assert.Equal(expected, Priority.Score(ProgramCategory.B, waitingNights, isTimeCritical: false));
 
     [Fact]
+    public void Score_HugeWaitingNights_StaysCappedWithoutOverflow() =>
+        Assert.Equal(100 + 30, Priority.Score(ProgramCategory.A, int.MaxValue, isTimeCritical: false));
+
+    [Fact]
     public void Score_TimeCritical_Adds50() =>
         Assert.Equal(100 + 30 + 50, Priority.Score(ProgramCategory.A, waitingNights: 20, isTimeCritical: true));
 

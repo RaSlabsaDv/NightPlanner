@@ -83,5 +83,32 @@ public sealed class TimeIntervalTests
     }
 
     [Fact]
+    public void Ctor_LongerThanIntMinutes_Throws()
+    {
+        // DurationMinutes is an int: a longer interval would overflow to a negative duration and pass length guards.
+        var start = Utc(2000, 1, 1, 0, 0);
+
+        Assert.Throws<DomainException>(() => new TimeInterval(start, start.AddMinutes((double)int.MaxValue + 1)));
+    }
+
+    [Fact]
+    public void Ctor_DateTimeMinValue_Throws()
+    {
+        // Npgsql writes DateTime.MinValue/MaxValue as -infinity/infinity, which the database rejects: the domain
+        // must not accept them as real instants either.
+        var min = DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc);
+
+        Assert.Throws<DomainException>(() => TimeInterval.FromStart(min, 60));
+    }
+
+    [Fact]
+    public void Ctor_ExactlyIntMaxMinutes_IsAllowed()
+    {
+        var start = Utc(2000, 1, 1, 0, 0);
+
+        Assert.Equal(int.MaxValue, new TimeInterval(start, start.AddMinutes(int.MaxValue)).DurationMinutes);
+    }
+
+    [Fact]
     public void Equality_IsByValue() => Assert.Equal(Iv("22:00", "23:00"), Iv("22:00", "23:00"));
 }
