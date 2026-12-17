@@ -77,18 +77,23 @@ internal static class SeedCommand
         }
 
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("NightPlanner.Seed");
-        await DatabaseMigrator.MigrateAsync(services, logger, cancellationToken);
-
-        await using var scope = services.CreateAsyncScope();
-        var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
         SeedResult result;
         try
         {
+            await DatabaseMigrator.MigrateAsync(services, logger, cancellationToken);
+            await using var scope = services.CreateAsyncScope();
+            var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
             result = await seeder.SeedAsync(options.Parameters, options.Reset, cancellationToken);
         }
         catch (DatabaseNotEmptyException ex)
         {
             logger.LogError("{Message}", ex.Message);
+            return 1;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // CLI boundary: report and exit 1 as documented, instead of crashing with an unhandled exception.
+            logger.LogCritical(ex, "Seeding {Parameters} failed", options.Parameters);
             return 1;
         }
 
