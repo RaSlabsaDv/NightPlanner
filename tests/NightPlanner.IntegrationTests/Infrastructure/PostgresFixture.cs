@@ -71,8 +71,12 @@ public sealed class PostgresFixture : IAsyncLifetime
         return new NightPlannerDbContext(builder.Options);
     }
 
+    /// <summary>
+    /// Pooling is off: every test has its own database, so pooled idle connections would accumulate per database
+    /// and exhaust PostgreSQL's max_connections (100) once the suite has a few hundred tests ("53300: too many clients").
+    /// </summary>
     private string ConnectionStringFor(string database) =>
-        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database, Pooling = false }.ConnectionString;
 
     private async Task ExecuteAdminAsync(string sql, CancellationToken cancellationToken)
     {
