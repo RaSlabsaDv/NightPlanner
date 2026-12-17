@@ -30,6 +30,8 @@ services:
       ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-nightplanner};Username=${POSTGRES_USER:-nightplanner};Password=${POSTGRES_PASSWORD:-nightplanner};GSS Encryption Mode=Disable"
       Database__MigrateOnStartup: "true"
       OpenApi__Enabled: "true"
+      # Seeds the small demo dataset when the database is empty; a non-empty database is left alone.
+      Seed__OnStartup: "small:42"
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:
