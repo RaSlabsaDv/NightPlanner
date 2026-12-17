@@ -1,4 +1,5 @@
 using NightPlanner.Domain.Common;
+using NightPlanner.Scheduling;
 
 namespace NightPlanner.Infrastructure.Seeding;
 
@@ -73,7 +74,7 @@ public enum UnplaceableKind
 }
 
 /// <param name="ExpectedReason">First unscheduled reason (spec M3 order), or null when the OB is not a candidate at all.</param>
-public sealed record UnplaceableOb(long ObId, UnplaceableKind Kind, string? ExpectedReason);
+public sealed record UnplaceableOb(long ObId, UnplaceableKind Kind, UnscheduledReason? ExpectedReason);
 
 public enum QuotaCaseKind
 {

@@ -131,6 +131,15 @@ public sealed class SeedingHostTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task SeedCommand_DatabaseUnreachable_ReturnsExitCode1()
+    {
+        // Documented contract: 0 success, 1 failure, 2 invalid arguments — not an unhandled-exception crash.
+        await using var factory = ApiFactory.WithDatabase(ApiFactory.UnreachableConnectionString);
+
+        Assert.Equal(1, await SeedCommand.RunAsync(factory.Services, ["seed"], Ct));
+    }
+
+    [Fact]
     public async Task DevSeed_Development_SeedsThenConflictsThenResets()
     {
         await using var factory = ApiFactory.WithDatabase(await postgres.CreateDatabaseAsync(Ct));
@@ -144,6 +153,10 @@ public sealed class SeedingHostTests(PostgresFixture postgres)
         using var body = JsonDocument.Parse(await first.Content.ReadAsStringAsync(Ct));
         Assert.Equal(60, body.RootElement.GetProperty("counts").GetProperty("observation_blocks").GetInt32());
         Assert.Equal("Small", body.RootElement.GetProperty("parameters").GetProperty("scale").GetString());
+        var expectedReasons = body.RootElement.GetProperty("manifest").GetProperty("unplaceableObs").EnumerateArray()
+            .Select(u => u.GetProperty("expectedReason").ValueKind == JsonValueKind.Null ? null : u.GetProperty("expectedReason").GetString())
+            .ToHashSet();
+        Assert.Equal(new HashSet<string?> { "NOT_VISIBLE", "WEATHER", "TIME_CONSTRAINT", null }, expectedReasons);
 
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
         var problem = await second.Content.ReadFromJsonAsync<JsonElement>(Ct);

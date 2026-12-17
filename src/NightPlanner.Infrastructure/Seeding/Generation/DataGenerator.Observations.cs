@@ -2,6 +2,7 @@ using NightPlanner.Domain.Common;
 using NightPlanner.Domain.Observations;
 using NightPlanner.Domain.Programs;
 using NightPlanner.Domain.Targets;
+using NightPlanner.Scheduling;
 
 namespace NightPlanner.Infrastructure.Seeding.Generation;
 
@@ -80,13 +81,13 @@ internal sealed partial class DataGenerator
         var weatherTarget = _cleanWindowTarget;
         var weatherNight = CleanNightAt(0);
 
-        unplaceable.Add(new(HardOb(_neverVisibleTarget, 60, ["imaging"], 100, 3.0, null, hardSubmitted).Id, UnplaceableKind.NeverVisible, "NOT_VISIBLE"));
-        unplaceable.Add(new(HardOb(_shortWindowsTarget, 480, ["imaging"], 100, 3.0, null, hardSubmitted).Id, UnplaceableKind.LongerThanAnyWindow, "NOT_VISIBLE"));
-        unplaceable.Add(new(HardOb(weatherTarget, 30, ["imaging"], 0, 3.0, null, hardSubmitted).Id, UnplaceableKind.CloudLimitBelowEveryForecast, "WEATHER"));
-        unplaceable.Add(new(HardOb(weatherTarget, 30, ["imaging"], 100, 0.3, null, hardSubmitted).Id, UnplaceableKind.SeeingLimitBelowEveryForecast, "WEATHER"));
+        unplaceable.Add(new(HardOb(_neverVisibleTarget, 60, ["imaging"], 100, 3.0, null, hardSubmitted).Id, UnplaceableKind.NeverVisible, UnscheduledReason.NotVisible));
+        unplaceable.Add(new(HardOb(_shortWindowsTarget, 480, ["imaging"], 100, 3.0, null, hardSubmitted).Id, UnplaceableKind.LongerThanAnyWindow, UnscheduledReason.NotVisible));
+        unplaceable.Add(new(HardOb(weatherTarget, 30, ["imaging"], 0, 3.0, null, hardSubmitted).Id, UnplaceableKind.CloudLimitBelowEveryForecast, UnscheduledReason.Weather));
+        unplaceable.Add(new(HardOb(weatherTarget, 30, ["imaging"], 100, 0.3, null, hardSubmitted).Id, UnplaceableKind.SeeingLimitBelowEveryForecast, UnscheduledReason.Weather));
         var outsideStart = weatherNight.Interval.End.AddMinutes(60);
         var outside = HardOb(weatherTarget, 30, ["imaging"], 100, 3.0, new TimeConstraint(outsideStart, outsideStart.AddMinutes(60)), hardSubmitted);
-        unplaceable.Add(new(outside.Id, UnplaceableKind.StartRangeOutsideEveryNight, "TIME_CONSTRAINT"));
+        unplaceable.Add(new(outside.Id, UnplaceableKind.StartRangeOutsideEveryNight, UnscheduledReason.TimeConstraint));
         unplaceable.Add(new(HardOb(_cleanWindowTarget, 30, ["polarimetry"], 100, 3.0, null, hardSubmitted).Id, UnplaceableKind.NoInstalledInstrument, null));
 
         var exactNight = CleanNightAt(0);
